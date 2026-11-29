@@ -1,0 +1,9 @@
+model,image,stem,animal,width,height,inference_time_s,gt_area_pct,pred_area_pct,iou,dice
+camodiffusion,cod10k_0139.jpg,cod10k_0139,Peixe-agulha,1024,768,0.7682,0.57,0.74,0.6542,0.791
+camodiffusion,cod10k_0786.jpg,cod10k_0786,Pessoa camuflada (Soldado),1023,739,0.7643,0.58,0.51,0.1453,0.2537
+camodiffusion,jubba_022.jpg,jubba_022,Coiote,640,640,0.7624,nan,1.03,nan,nan
+camodiffusion,jubba_090.jpg,jubba_090,Perereca / Rã-de-árvore,640,640,0.765,nan,1.81,nan,nan
+camodiffusion,jubba_091.jpg,jubba_091,Leopardo-das-neves,640,640,0.7666,nan,0.42,nan,nan
+camodiffusion,jubba_092.jpg,jubba_092,Pika,640,640,0.7652,nan,1.1,nan,nan
+camodiffusion,jubba_094.jpg,jubba_094,Bacurau / Noitibó,640,640,0.7622,nan,1.43,nan,nan
+camodiffusion,jubba_098.jpg,jubba_098,Mariposa,640,640,0.7185,nan,3.28,nan,nan

@@ -1,0 +1,19 @@
+# Ambientes e cache Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Sistema operacional
+.DS_Store
+
+# Pesos, checkpoints e repositórios externos (>100 MB / baixados automaticamente)
+third_party/
+*.pth
+*.pt
+*.safetensors
+*.bin
+*.zip
+
+# Shard completo do COD10K (>300 MB)
+data/cod10k_test_0.parquet

@@ -1,0 +1,9 @@
+model,image,stem,animal,width,height,inference_time_s,gt_area_pct,pred_area_pct,iou,dice
+rmbg_isnet,cod10k_0139.jpg,cod10k_0139,Peixe-agulha,1024,768,0.1674,0.57,0.39,0.5192,0.6835
+rmbg_isnet,cod10k_0786.jpg,cod10k_0786,Pessoa camuflada (Soldado),1023,739,0.1671,0.58,1.58,0.0012,0.0025
+rmbg_isnet,jubba_022.jpg,jubba_022,Coiote,640,640,0.1716,nan,49.85,nan,nan
+rmbg_isnet,jubba_090.jpg,jubba_090,Perereca / Rã-de-árvore,640,640,0.1662,nan,74.98,nan,nan
+rmbg_isnet,jubba_091.jpg,jubba_091,Leopardo-das-neves,640,640,0.1667,nan,43.45,nan,nan
+rmbg_isnet,jubba_092.jpg,jubba_092,Pika,640,640,0.1677,nan,43.71,nan,nan
+rmbg_isnet,jubba_094.jpg,jubba_094,Bacurau / Noitibó,640,640,0.1659,nan,65.58,nan,nan
+rmbg_isnet,jubba_098.jpg,jubba_098,Mariposa,640,640,0.1583,nan,10.79,nan,nan
