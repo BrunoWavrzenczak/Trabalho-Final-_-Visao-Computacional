@@ -144,7 +144,8 @@ class VMambaSeg(nn.Module):
         return self.decode_head(self.backbone(x))
 
 
-def main() -> None:
+def build_predictor():
+    """Load VMamba-S (ADE20K UPerNet), warm up MPS/CUDA, and return (model_key, model_title, predict_fn)."""
     device = get_device()
     print(f"Loading VMamba-S (ADE20K UPerNet) on device={device}...")
     model = VMambaSeg()
@@ -179,7 +180,12 @@ def main() -> None:
         t1 = time.perf_counter()
         return prob_full.astype(np.float32), t1 - t0
 
-    run_benchmark(MODEL_KEY, MODEL_TITLE, predict, threshold=0.5)
+    return MODEL_KEY, MODEL_TITLE, predict
+
+
+def main() -> None:
+    model_key, model_title, predict = build_predictor()
+    run_benchmark(model_key, model_title, predict, threshold=0.5)
 
 
 if __name__ == "__main__":

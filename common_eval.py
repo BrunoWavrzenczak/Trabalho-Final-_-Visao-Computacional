@@ -46,14 +46,9 @@ def sync_device(device: str) -> None:
         torch.mps.synchronize()
 
 
-def render_detection_overlay(
-    image_rgb: np.ndarray,
-    prob_mask: np.ndarray,
-    threshold: float = 0.5,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Highlight detected camouflaged animal with dimmed background and green contour (no bounding boxes)."""
+def postprocess_mask(prob_mask: np.ndarray, threshold: float = 0.5) -> np.ndarray:
+    """Binarize probability map and remove tiny spurious connected components (<0.05% of image)."""
     binary = (prob_mask >= threshold).astype(np.uint8)
-
     h, w = binary.shape
     min_area = max(32, int(0.0005 * h * w))
     num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
@@ -68,6 +63,27 @@ def render_detection_overlay(
 
     if not kept and binary.any():
         clean_mask = binary
+    return clean_mask
+
+
+def compute_mask_metrics(pred_bin: np.ndarray, gt_bin: np.ndarray) -> tuple[float, float]:
+    """Return (IoU, Dice) between two uint8 binary masks."""
+    inter = int((pred_bin & gt_bin).sum())
+    union = int((pred_bin | gt_bin).sum())
+    iou = inter / union if union > 0 else 1.0
+    denom = int(pred_bin.sum() + gt_bin.sum())
+    dice = (2.0 * inter / denom) if denom > 0 else 1.0
+    return iou, dice
+
+
+def render_detection_overlay(
+    image_rgb: np.ndarray,
+    prob_mask: np.ndarray,
+    threshold: float = 0.5,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Highlight detected camouflaged animal with dimmed background and green contour (no bounding boxes)."""
+    clean_mask = postprocess_mask(prob_mask, threshold=threshold)
+    h, w = clean_mask.shape
 
     overlay = image_rgb.astype(np.float32).copy()
     overlay[clean_mask == 0] *= 0.58
@@ -165,11 +181,7 @@ def run_benchmark(
         gt_area_pct = float("nan")
         if gt_path.exists():
             gt_bin = (np.asarray(Image.open(gt_path).convert("L")) > 127).astype(np.uint8)
-            inter = int((pred_bin & gt_bin).sum())
-            union = int((pred_bin | gt_bin).sum())
-            iou = inter / union if union > 0 else 1.0
-            denom = int(pred_bin.sum() + gt_bin.sum())
-            dice = (2.0 * inter / denom) if denom > 0 else 1.0
+            iou, dice = compute_mask_metrics(pred_bin, gt_bin)
             gt_area_pct = 100.0 * float(gt_bin.mean())
 
         pred_area_pct = 100.0 * float(pred_bin.mean())

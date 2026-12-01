@@ -32,29 +32,30 @@ A Detecção de Objetos Camuflados (*Camouflaged Object Detection* — COD) tem 
 
 Com o avanço de modelos profundos pré-treinados em grandes bases de camuflagem, como o **COD10K**, surgiram arquiteturas especializadas capazes de explorar contexto global e detalhes finos de contorno. Paralelamente, modelos generalistas modernos — como *Foundation Models* de segmentação universal (*SAM 2.1*), redes de remoção de fundo (*IS-Net / RMBG-1.4*) e *State Space Models* (*VMamba*) — passaram a competir diretamente com *Transformers* e redes convolucionais (*CNNs*).
 
-Este Trabalho Final tem como objetivo realizar um estudo comparativo experimental entre **seis arquiteturas distintas** aplicadas à segmentação de animais camuflados, avaliando tanto **modelos especialistas treinados para COD** quanto **modelos generalistas** em termos de qualidade visual da segmentação, métricas de sobreposição (*IoU* e *Dice*) e tempo de inferência local em *Apple Silicon (MPS)*.
+Este Trabalho Final tem como objetivo realizar um estudo comparativo experimental entre **seis arquiteturas distintas** aplicadas à segmentação de animais camuflados, avaliando tanto **modelos especialistas treinados para COD** quanto **modelos generalistas**. O desempenho quantitativo foi aferido em uma amostra de **100 imagens do conjunto de teste COD10K** (*IoU*, *Dice*, taxa de detecção e tempo de inferência em *Apple Silicon MPS*), complementado por uma inspeção qualitativa e temporal em **8 imagens de dificuldade extrema selecionadas manualmente**.
 
 ---
 
 # Metodologia
 
-## Base de Dados e Amostragem de Teste
+## Base de Dados e Amostragem Experimental
 
-O conjunto de teste utilizado neste trabalho é composto por **8 imagens**, combinando amostras padronizadas de *benchmark* e fotografias externas de camuflagem severa:
+O estudo apoia-se na base de referência **COD10K** (*Camouflaged Object Detection 10K*, Fan et al., CVPR 2020), que reúne **10.000 imagens** em ambientes naturais cobrindo **78 categorias de objetos**, das quais **5.066 contêm objetos ou animais camuflados** densamente anotados com caixas delimitadoras e máscaras binárias em nível de instância. Na divisão oficial do *benchmark*, são destinadas **6.000 imagens para treinamento** e **4.000 para teste** (incluindo o subconjunto padrão de **2.026 imagens camufladas de teste**). Neste projeto, utilizou-se o *shard* local `data/cod10k_test_0.parquet`, composto por **1.013 imagens camufladas de teste** com máscaras *ground truth* (área média do alvo de $10{,}26\%$, variando de $0{,}01\%$ a $80{,}74\%$).
 
-- **COD10K (2 amostras):** extraídas do *shard* de teste `data/cod10k_test_0.parquet` (1.013 imagens) pelo script `01_extract_samples.py`, que seleciona casos desafiadores com base no menor contraste de cor local no espaço CIELAB entre o animal e seu entorno imediato:
-  - `cod10k_0139`: Peixe-agulha ($1024 \times 768$ px, área *ground truth* de $0{,}57\%$).
-  - `cod10k_0786`: Pessoa camuflada / Soldado ($1023 \times 739$ px, área *ground truth* de $0{,}58\%$).
-- **Conjunto externo `jubba` (6 amostras):** fotografias reais em resolução $640 \times 640$ px com tarjas pretas (*letterbox*), cobrindo diferentes biomas e graus extremos de camuflagem:
-  - `jubba_022` (Coiote), `jubba_090` (Perereca / Rã-de-árvore), `jubba_091` (Leopardo-das-neves), `jubba_092` (Pika), `jubba_094` (Bacurau / Noitibó) e `jubba_098` (Mariposa).
+A avaliação foi dividida em dois conjuntos complementares:
+
+- **Avaliação quantitativa (COD10K-100):** 100 imagens sorteadas deterministicamente (`seed = 42`, script `09_eval_cod10k_100.py`) a partir das 1.013 amostras de `data/cod10k_test_0.parquet`, abrangendo resoluções de $395\text{–}3688 \times 400\text{–}2116$ px e alvos com área *ground truth* entre $0{,}26\%$ e $51{,}01\%$ (média de $10{,}01\%$). Esse conjunto fornece as métricas objetivas médias (**tempo**, **IoU**, **Dice** e **detecções válidas**).
+- **Conjunto qualitativo de dificuldade extrema (8 imagens):** 8 amostras difíceis reunidas em `data/sample/images/` para inspeção visual comparativa em painéis e medição de tempo/área por cena (sem uso de *ground truth* na análise):
+  - **Conjunto externo `jubba` (6 amostras):** fotografias reais em $640 \times 640$ px com tarjas pretas (*letterbox*) — `jubba_022` (Coiote), `jubba_090` (Perereca / Rã-de-árvore), `jubba_091` (Leopardo-das-neves), `jubba_092` (Pika), `jubba_094` (Bacurau / Noitibó) e `jubba_098` (Mariposa).
+  - **Amostras críticas do COD10K (2 amostras):** casos selecionados via menor contraste local CIELAB por `01_extract_samples.py` — `cod10k_0139` (Peixe-agulha, $1024 \times 768$ px) e `cod10k_0786` (Pessoa camuflada / Soldado, $1023 \times 739$ px).
 
 ## Protocolo Experimental e Métricas
 
-Todos os modelos foram executados localmente via PyTorch com aceleração **MPS** (*Metal Performance Shaders*), utilizando um passo prévio de *warmup* para excluir a compilação inicial de *kernels* da medição de tempo. Cada modelo foi implementado em seu próprio script (`02_run_birefnet_cod.py` a `07_run_vmamba_s.py`), compartilhando o módulo `common_eval.py` para garantir padronização idêntica de pós-processamento e avaliação:
+Todos os modelos foram executados localmente via PyTorch com aceleração **MPS** (*Metal Performance Shaders*) em Apple M4, utilizando um passo prévio de *warmup* para excluir a compilação inicial de *kernels* da medição de tempo. Cada modelo foi encapsulado em seu próprio script (`02_run_birefnet_cod.py` a `07_run_vmamba_s.py`), compartilhando os módulos `common_eval.py` e `09_eval_cod10k_100.py` para padronização idêntica:
 
-1. **Binarização e limpeza:** os mapas de probabilidade redimensionados à resolução original foram binarizados com limiar $\tau = 0{,}5$, removendo componentes conexos espúrios menores que $0{,}05\%$ da área total da imagem.
-2. **Visualização:** cada detecção é exibida escurecendo o fundo e destacando a máscara segmentada com preenchimento e contorno verde (sem *bounding boxes*).
-3. **Métricas:** registrou-se o **tempo de inferência por imagem (s)**, a **área segmentada (%)** e, para as amostras do COD10K com máscara de referência (*ground truth*), os índices **IoU** (*Intersection over Union*) e **Dice**.
+1. **Binarização e limpeza:** os mapas contínuos de probabilidade na resolução original foram binarizados com limiar $\tau = 0{,}5$, removendo componentes conexos espúrios menores que $0{,}05\%$ da área total da imagem (`postprocess_mask`). Considera-se **detecção válida** toda saída que preserva pelo menos um pixel positivo após essa filtragem (área segmentada $> 0\%$).
+2. **Métricas quantitativas (COD10K-100):** registraram-se o **tempo de inferência por imagem (s)**, a **taxa de detecções válidas** e os índices médios de sobreposição **IoU** (*Intersection over Union*) e **Dice** (*F1-Score* espacial) frente às máscaras *ground truth* do COD10K.
+3. **Visualização qualitativa (8 amostras difíceis):** nas 8 imagens selecionadas manualmente, cada modelo é exibido em painéis `2×4` (`08_build_comparison_panels.py`) com fundo escurecido e destaque verde na máscara predita (sem *bounding boxes*), registrando-se o tempo de execução e o percentual de área segmentada.
 
 ## Modelos e Arquiteturas Avaliadas
 
@@ -65,7 +66,7 @@ Foram avaliados 6 modelos distribuídos em dois grupos (3 especialistas em COD e
 3. **SINet-V2 (*CNN* Especialista em COD):** rede puramente convolucional (*Search and Identification Network*) inspirada no mecanismo de busca e identificação de predadores. Emprega um *backbone* **Res2Net-50** em $352 \times 352$, conectado a um decodificador *Neighbor Connection Decoder* (NCD) e módulos de *Group-Reversal Attention* (GRA) para refinar fronteiras ambíguas.
 4. **RMBG-1.4 / IS-Net (*CNN* Generalista Saliente):** arquitetura convolucional baseada em blocos residuais multiescala aninhados (**RSU / U²-Net**) operando em $1024 \times 1024$. É treinada para detecção de objetos salientes (*foreground segmentation*) e remoção de fundo, sem treinamento específico em camuflagem.
 5. **VMamba-S (*State Space Model* Generalista Semântico):** representa a família de modelos de espaço de estados (*Mamba*) em visão computacional. Combina o *backbone* **VSSM** (*Visual State Space Model*, com varredura seletiva bidimensional de complexidade linear via *fallback* PyTorch) e um decodificador **UPerNet** em $512 \times 512$, pré-treinado no *dataset* **ADE20K** (150 classes semânticas). Na avaliação, foram filtrados exclusivamente os pixels classificados como `animal` (índice 126) ou `person` (índice 12).
-6. **SAM 2.1 (*Foundation Model* Generalista *Zero-Shot*):** utiliza o *Segment Anything Model 2.1* (`facebook/sam2.1-hiera-small`) com *backbone* **Hiera ViT**, treinado em larga escala para segmentação universal. Para manter a comparação justa com os demais modelos (que operam sem coordenadas manuais), o SAM 2.1 foi executado no modo automático (`mask-generation` com grade de pontos), selecionando a máscara candidata de maior *score* após descartar tarjas pretas e regiões de fundo extensas ($> 35\%$ da área ou tocando $\ge 3$ bordas).
+6. **SAM 2.1 (*Foundation Model* Generalista *Zero-Shot*):** utiliza o *Segment Anything Model 2.1* (`facebook/sam2.1-hiera-small`) com *backbone* **Hiera ViT**, treinado em larga escala para segmentação universal. Para manter a comparação justa com os demais modelos (que operam sem coordenadas manuais), o SAM 2.1 foi executado no modo automático (`mask-generation` com grade de pontos), selecionando a máscara candidata de maior *score* após descartar tarjas pretas e regiões de fundo extensas ($> 35\%$ da área ou tocando $\ge 3$ bordas). Em imagens muito grandes ($> 1280$ px no lado maior), a entrada foi limitada proporcionalmente a $1280$ px antes do pós-processamento das dezenas de máscaras candidatas (`filter_masks`) para evitar esgotamento de memória unificada em MPS (sem perda ao *encoder*, que opera em $1024 \times 1024$).
 
 ---
 
@@ -73,26 +74,26 @@ Foram avaliados 6 modelos distribuídos em dois grupos (3 especialistas em COD e
 
 ## Análise Quantitativa Comparativa
 
-A Tabela 1 consolida o desempenho médio dos seis modelos considerando tempo de execução, métricas no subconjunto COD10K e taxa de imagens com alguma detecção válida.
+A Tabela 1 consolida o desempenho quantitativo médio dos seis modelos nas **100 imagens de teste do COD10K** (`COD10K-100`).
 
 | Modelo | Arquitetura | Treino | Tempo | IoU | Dice | Detec. |
 | :------------------ | :------------------ | :---------- | :------: | :------: | :------: | :------: |
-| **BiRefNet-COD** | Swin-L + BiRefNet | COD10K | 1,904 s | **0,5602** | **0,6818** | 7/8 |
-| **CamoDiffusion** | PVT-v2 + DDPM | COD10K | 0,759 s | 0,3997 | 0,5223 | 8/8 |
-| **SINet-V2** | CNN Res2Net-50 | COD10K | **0,040 s** | 0,1312 | 0,2079 | 8/8 |
-| **RMBG-1.4** | CNN U²-Net/RSU | Saliente | 0,166 s | 0,2602 | 0,3430 | 8/8 |
-| **VMamba-S** | VSSM + UPerNet | ADE20K | 1,131 s | 0,0000 | 0,0000 | 1/8 |
-| **SAM 2.1** | Hiera ViT | *Zero-Shot* | 10,105 s | 0,0000 | 0,0000 | 5/8 |
+| **BiRefNet-COD** | Swin-L + BiRefNet | COD10K | 1,927 s | **0,8221** | **0,8917** | 100/100 |
+| **CamoDiffusion** | PVT-v2 + DDPM | COD10K | 0,838 s | 0,7709 | 0,8526 | 100/100 |
+| **SINet-V2** | CNN Res2Net-50 | COD10K | **0,028 s** | 0,6674 | 0,7728 | 100/100 |
+| **RMBG-1.4** | CNN U²-Net/RSU | Saliente | 0,183 s | 0,3551 | 0,4477 | 100/100 |
+| **VMamba-S** | VSSM + UPerNet | ADE20K | 1,271 s | 0,0869 | 0,1229 | 49/100 |
+| **SAM 2.1** | Hiera ViT | *Zero-Shot* | 12,080 s | 0,0650 | 0,0684 | 89/100 |
 
-: Resumo quantitativo dos 6 modelos em Apple Silicon (MPS).
+: Resumo quantitativo dos 6 modelos em 100 imagens do COD10K em Apple Silicon (MPS).
 
-Os resultados quantitativos evidenciam três comportamentos distintos:
+Os resultados nas 100 amostras do COD10K revelam uma separação nítida entre especialistas e generalistas:
 
-- **Precisão dos especialistas COD:** o **BiRefNet-COD** obteve o maior *IoU* ($0{,}5602$) e *Dice* ($0{,}6818$) no COD10K, seguido pelo **CamoDiffusion** ($0{,}3997$ de *IoU*, com menos da metade do tempo de inferência: $0{,}759\text{ s}$ vs. $1{,}904\text{ s}$).
-- **Eficiência da CNN especialista:** o **SINet-V2** foi o modelo mais rápido ($0{,}040\text{ s}$ por imagem — cerca de $48\times$ mais rápido que o BiRefNet-COD), porém apresentou menor sobreposição espacial em alvos muito pequenos ou parcialmente oclusos (`cod10k_0786`).
-- **Limitação dos generalistas sem *prompt*:** o **SAM 2.1** apresentou o maior custo computacional ($10{,}105\text{ s}$/imagem devido à geração de máscaras em grade) e, sem indicação espacial, segmentou elementos de fundo em vez dos animais ($0{,}000$ de *IoU*). O **VMamba-S** (ADE20K) classificou quase toda a cena como classes de ambiente (rocha, vegetação, neve), detectando apenas $1{,}02\%$ em uma única imagem (`cod10k_0139`, *IoU* $= 0{,}000$). Já o **RMBG-1.4**, embora tenha acertado parcialmente `cod10k_0139` (*IoU* $= 0{,}519$), marcou entre $43{,}45\%$ e $74{,}98\%$ da área total em cinco das seis cenas naturais `jubba_*` por não haver um objeto saliente destacado.
+- **Superioridade consistente dos três especialistas em COD:** todos os modelos treinados para camuflagem superaram com folga as arquiteturas generalistas e detectaram um objeto válido em **100/100** imagens. O **BiRefNet-COD** liderou em precisão (**IoU = 0,8221**, **Dice = 0,8917**), seguido pelo **CamoDiffusion** (**IoU = 0,7709**, **Dice = 0,8526** em $0{,}838\text{ s}$, $2{,}3\times$ mais rápido) e pelo **SINet-V2** (**IoU = 0,6674**, **Dice = 0,7728**).
+- **Velocidade de inferência do SINet-V2:** a CNN especialista atingiu apenas **$0{,}028\text{ s}$ por imagem** (~35 FPS em MPS) — aproximadamente **$69\times$ mais rápida** que o BiRefNet-COD e **$431\times$ mais rápida** que o SAM 2.1 — mantendo *Dice* acima de $0{,}77$.
+- **Limitações dos generalistas sem *prompt*:** o **RMBG-1.4** conseguiu capturar animais parcialmente salientes no COD10K (*IoU* = $0{,}3551$, *Dice* = $0{,}4477$), mas ficou muito abaixo dos especialistas. O **VMamba-S** (ADE20K) detectou pixels das classes `animal`/`person` em apenas **49/100** cenas (*IoU* = $0{,}0869$), confundindo o restante do animal com vegetação, rocha ou solo. Já o **SAM 2.1** (*zero-shot*) apresentou o maior custo computacional (**12,080 s/imagem**) e, sem indicação espacial (*point/box prompt*), selecionou majoritariamente regiões de textura ou fundo (*IoU* = $0{,}0650$, *Dice* = $0{,}0684$).
 
-A Tabela 2 detalha o tempo de inferência e a área segmentada por modelo em cada uma das 8 imagens avaliadas.
+A Tabela 2 complementa o experimento detalhando o tempo de inferência e a área segmentada em cada uma das **8 imagens difíceis selecionadas manualmente** para inspeção visual.
 
 | Imagem (Alvo) | BiRefNet-COD | CamoDiffusion | SINet-V2 | RMBG-1.4 | VMamba-S | SAM 2.1 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -104,14 +105,15 @@ A Tabela 2 detalha o tempo de inferência e a área segmentada por modelo em cad
 | `jubba_098` (Mariposa) | 1,84 s (3,05%) | 0,72 s (3,28%) | 0,03 s (5,82%) | 0,16 s (10,79%) | 1,13 s (0,00%) | 9,88 s (2,19%) |
 | `cod10k_0139` (Peixe) | 2,08 s (0,55%) | 0,77 s (0,74%) | 0,04 s (2,01%) | 0,17 s (0,39%) | 1,15 s (1,02%) | 10,53 s (0,62%) |
 | `cod10k_0786` (Soldado) | 1,90 s (0,19%) | 0,76 s (0,51%) | 0,03 s (0,23%) | 0,17 s (1,58%) | 1,12 s (0,00%) | 10,24 s (0,53%) |
+| **Média / Detecções** | **1,904 s (7/8)** | **0,759 s (8/8)** | **0,040 s (8/8)** | **0,166 s (8/8)** | **1,131 s (1/8)** | **10,105 s (5/8)** |
 
-: Tempo de inferência (s) e percentual da área segmentada (%) por imagem e por modelo.
+: Tempo de inferência (s) e percentual da área segmentada (%) nas 8 amostras selecionadas manualmente.
 
 \newpage
 
 ## Análise Qualitativa por Imagem
 
-As figuras a seguir apresentam os painéis comparativos lado a lado (imagem original e as seis segmentações obtidas) para todas as 8 amostras do experimento.
+As figuras a seguir apresentam os painéis comparativos lado a lado (imagem original e as seis segmentações obtidas) para todas as 8 amostras de dificuldade extrema selecionadas manualmente.
 
 **1. Coiote** (*jubba_022*) — Os três especialistas em COD (`BiRefNet-COD`, `CamoDiffusion` e `SINet-V2`) localizam com precisão o coiote entre os arbustos com neve, enquanto `RMBG-1.4` segmenta quase metade da paisagem e `VMamba-S` / `SAM 2.1` não identificam o animal.
 
@@ -143,11 +145,11 @@ As figuras a seguir apresentam os painéis comparativos lado a lado (imagem orig
 
 \newpage
 
-**7. Peixe-agulha** (*cod10k_0139*) — Melhor resultado quantitativo do experimento: `BiRefNet-COD` atinge $\text{IoU} = 0{,}82$ ($\text{Dice} = 0{,}90$) com contorno fino e preciso, seguido por `CamoDiffusion` ($\text{IoU} = 0{,}65$) e `RMBG-1.4` ($\text{IoU} = 0{,}52$).
+**7. Peixe-agulha** (*cod10k_0139*) — Exemplo do COD10K com fundo homogêneo: `BiRefNet-COD` delimita o corpo fino do peixe com elevada precisão ($0{,}55\%$ da área), acompanhado de perto por `CamoDiffusion` ($0{,}74\%$) e `RMBG-1.4` ($0{,}39\%$), enquanto `SINet-V2` ($2{,}01\%$) e `VMamba-S` ($1{,}02\%$) expandem parte do substrato ao redor.
 
 ![](output/panels/cod10k_0139_panel.jpg){width=99%}
 
-**8. Pessoa camuflada / Soldado** (*cod10k_0786*) — Cenário complexo com vegetação densa e oclusão por galhos: `BiRefNet-COD` ($\text{IoU} = 0{,}30$) e `CamoDiffusion` ($\text{IoU} = 0{,}15$) recuperam parcialmente o torso camuflado, enquanto os demais modelos atingem $\text{IoU} \approx 0{,}00$.
+**8. Pessoa camuflada / Soldado** (*cod10k_0786*) — Cenário de oclusão densa por galhos e folhagem: `BiRefNet-COD` ($0{,}19\%$ da área) e `CamoDiffusion` ($0{,}51\%$) recuperam fragmentos do torso camuflado, enquanto `SINet-V2`, `RMBG-1.4`, `VMamba-S` e `SAM 2.1` perdem a silhueta em meio à vegetação.
 
 ![](output/panels/cod10k_0786_panel.jpg){width=99%}
 
@@ -155,11 +157,11 @@ As figuras a seguir apresentam os painéis comparativos lado a lado (imagem orig
 
 # Conclusão
 
-Os experimentos realizados demonstram que, na tarefa de detecção de animais camuflados, o **domínio de treinamento específico (COD10K/CAMO)** é determinante e supera o ganho isolado de escala ou de arquitetura generalista:
+Os experimentos realizados nas **100 imagens do COD10K** e nos **8 casos extremos qualitativos** demonstram que, na detecção de animais camuflados, o **domínio de treinamento específico (COD10K/CAMO)** é determinante e supera o ganho isolado de escala ou de arquitetura generalista:
 
-1. **Melhor precisão geral:** o **BiRefNet-COD** (*Transformer* com referência bilateral) apresentou a maior acurácia visual e quantitativa ($\text{IoU} = 0{,}5602$, $\text{Dice} = 0{,}6818$), delimitando bordas finas mesmo em baixa diferença de luminância.
-2. **Melhor equilíbrio entre tempo e acurácia:** o **CamoDiffusion** (*DDPM* condicional) alcançou o segundo melhor desempenho ($\text{IoU} = 0{,}3997$) com tempo médio de $0{,}759\text{ s}$/imagem (2,5× mais rápido que o BiRefNet-COD).
-3. **Máxima velocidade:** o **SINet-V2** (*CNN* especialista) rodou em apenas $0{,}040\text{ s}$/imagem em MPS e localizou todos os alvos visíveis da amostra `jubba_*`, mostrando-se atrativo para aplicações em tempo real, apesar da menor precisão de contorno no COD10K.
-4. **Limitações de modelos generalistas sem *prompt*:** **SAM 2.1** (*zero-shot*), **VMamba-S** (ADE20K) e **RMBG-1.4** (segmentação saliente) não conseguem isolar alvos altamente camuflados quando operam às cegas — seja por segmentarem rochas/folhas de fundo, por classificarem a cena inteira nas classes de substrato natural ou por tratarem grande parte da paisagem como primeiro plano.
+1. **Melhor precisão geral:** o **BiRefNet-COD** (*Transformer* com referência bilateral) alcançou a maior acurácia em COD10K-100 (**IoU = 0,8221**, **Dice = 0,8917**, $100/100$ detecções) com contorno fino e baixo falso positivo nas cenas extremas.
+2. **Melhor equilíbrio entre velocidade e acurácia:** o **CamoDiffusion** (*DDPM* condicional) obteve o segundo melhor desempenho (**IoU = 0,7709**, **Dice = 0,8526**) em apenas $0{,}838\text{ s}$/imagem ($2{,}3\times$ mais rápido que o BiRefNet-COD).
+3. **Máxima velocidade para tempo real:** o **SINet-V2** (*CNN* especialista) manteve desempenho sólido no COD10K-100 (**IoU = 0,6674**, **Dice = 0,7728**) rodando em apenas **$0{,}028\text{ s}$/imagem** (~35 FPS em Apple M4), sendo ideal para aplicações com restrição severa de latência.
+4. **Limitações de modelos generalistas sem *prompt*:** **RMBG-1.4** (*IoU* = $0{,}3551$), **VMamba-S** (*IoU* = $0{,}0869$, apenas $49/100$ detecções) e **SAM 2.1** (*IoU* = $0{,}0650$ com custo de $12{,}080\text{ s}$/imagem) falham sistematicamente quando operam às cegas em camuflagem — seja por confundirem o animal com classes de fundo (rocha, neve, vegetação), seja por segmentarem toda a paisagem como primeiro plano.
 
 Como trabalhos futuros, destacam-se a remoção prévia de tarjas *letterbox* combinada à inferência em janelas deslizantes (*tiling*) para alvos diminutos (como `jubba_091`) e a avaliação de *Foundation Models* guiados por *prompts* textuais abertos (ex.: *GroundingDINO + SAM 2*) para verificar se a indicação semântica do alvo sem vazamento de coordenadas melhora o desempenho generalista.

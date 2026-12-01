@@ -51,7 +51,8 @@ def load_bria_rmbg() -> torch.nn.Module:
     return model
 
 
-def main() -> None:
+def build_predictor():
+    """Load RMBG-1.4, warm up MPS/CUDA, and return (model_key, model_title, predict_fn)."""
     device = get_device()
     print(f"Loading {MODEL_ID} on device={device}...")
     model = load_bria_rmbg()
@@ -81,7 +82,12 @@ def main() -> None:
         prob_full = (res_np - rmin) / (rmax - rmin + 1e-8)
         return prob_full.astype(np.float32), t1 - t0
 
-    run_benchmark(MODEL_KEY, MODEL_TITLE, predict, threshold=0.5)
+    return MODEL_KEY, MODEL_TITLE, predict
+
+
+def main() -> None:
+    model_key, model_title, predict = build_predictor()
+    run_benchmark(model_key, model_title, predict, threshold=0.5)
 
 
 if __name__ == "__main__":

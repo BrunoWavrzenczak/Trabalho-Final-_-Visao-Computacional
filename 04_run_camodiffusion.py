@@ -54,7 +54,8 @@ CKPT_PATH = BASE_DIR / "third_party" / "checkpoints" / "camodiffusion" / "model-
 INPUT_SIZE = 352
 
 
-def main() -> None:
+def build_predictor():
+    """Load CamoDiffusion, warm up MPS/CUDA, and return (model_key, model_title, predict_fn)."""
     device = get_device()
     print(f"Loading CamoDiffusion on device={device}...")
     net._init_weights = lambda self: None
@@ -98,7 +99,12 @@ def main() -> None:
         t1 = time.perf_counter()
         return np.clip(prob_full, 0.0, 1.0).astype(np.float32), t1 - t0
 
-    run_benchmark(MODEL_KEY, MODEL_TITLE, predict, threshold=0.5)
+    return MODEL_KEY, MODEL_TITLE, predict
+
+
+def main() -> None:
+    model_key, model_title, predict = build_predictor()
+    run_benchmark(model_key, model_title, predict, threshold=0.5)
 
 
 if __name__ == "__main__":

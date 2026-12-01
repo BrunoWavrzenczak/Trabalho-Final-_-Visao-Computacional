@@ -23,7 +23,8 @@ MODEL_ID = "ZhengPeng7/BiRefNet-COD"
 INPUT_RESOLUTION = (1024, 1024)
 
 
-def main() -> None:
+def build_predictor():
+    """Load BiRefNet-COD, warm up MPS/CUDA, and return (model_key, model_title, predict_fn)."""
     device = get_device()
     print(f"Loading {MODEL_ID} on device={device}...")
     model = AutoModelForImageSegmentation.from_pretrained(MODEL_ID, trust_remote_code=True)
@@ -53,7 +54,12 @@ def main() -> None:
         t1 = time.perf_counter()
         return prob_full, t1 - t0
 
-    run_benchmark(MODEL_KEY, MODEL_TITLE, predict, threshold=0.5)
+    return MODEL_KEY, MODEL_TITLE, predict
+
+
+def main() -> None:
+    model_key, model_title, predict = build_predictor()
+    run_benchmark(model_key, model_title, predict, threshold=0.5)
 
 
 if __name__ == "__main__":

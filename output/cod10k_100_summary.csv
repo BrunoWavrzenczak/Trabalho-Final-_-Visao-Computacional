@@ -1,0 +1,7 @@
+model,num_images,mean_time_s,mean_iou,mean_dice,detected_count
+birefnet_cod,100,1.927,0.8221,0.8917,100/100
+camodiffusion,100,0.838,0.7709,0.8526,100/100
+sinet_v2,100,0.028,0.6674,0.7728,100/100
+rmbg_isnet,100,0.183,0.3551,0.4477,100/100
+vmamba_s,100,1.271,0.0869,0.1229,49/100
+sam2,100,12.080,0.0650,0.0684,89/100
